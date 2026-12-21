@@ -1,0 +1,193 @@
+        document.getElementById("kitchenNote");
+        var guest = guestEl ? String(guestEl.value || "").trim() : "";
+        var note = noteEl ? String(noteEl.value || "").trim() : "";
+
+        var slip = [
+          "==============================",
+          "KOT / TABLE ORDER SLIP",
+          BRAND_NAME,
+          "Chef / Owner: " + CHEF_OWNER_NAME,
+          "Slip No: KOT-" + pad2(kotCounter),
+          "Table No.: " + (selectedTable || "NOT SELECTED")
+        ];
+        if (guest) slip.push("Guest: " + guest);
+        slip.push("------------------------------");
+        slip.push("DISHES & QTY:");
+        if (t.lines.length) {
+          slip = slip.concat(t.lines);
+        } else {
+          slip.push("- [Koi dish select nahi ki gayi]");
+        }
+        slip.push("------------------------------");
+        slip.push("Total Items: " + t.totalQty);
+        slip.push("Grand Total: ₹" + t.totalAmt);
+        if (rewardUnlocked) slip.push("Offer: " + REWARD_TEXT);
+        slip.push("Note: " + (note || "None"));
+        slip.push("==============================");
+        return slip.join("\n");
+      }
+
+      function updateOrderBar() {
+        var t = getTotals();
+        var pill = document.getElementById("activeTablePill");
+        var barTable = document.getElementById("barTableLabel");
+        var totalItemsEl = document.getElementById("total-items");
+        var totalAmtEl = document.getElementById("total-amount");
+        var previewEl = document.getElementById("msgPreview");
+
+        if (pill) pill.textContent = selectedTable ? ("Table: " + selectedTable) : "Table: Select Karein";
+        if (barTable) barTable.textContent = selectedTable || "No Table";
+        if (totalItemsEl) totalItemsEl.textContent = String(t.totalQty);
+        if (totalAmtEl) totalAmtEl.textContent = String(t.totalAmt);
+        if (previewEl) previewEl.textContent = buildOrderSlip();
+      }
+
+      function findClosest(el, selector) {
+        while (el && el.nodeType === 1) {
+          if (el.matches && el.matches(selector)) return el;
+          el = el.parentElement;
+        }
+        return null;
+      }
+
+      function copyFallback(text) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+
+      function bindEvents() {
+        var tableWrap = document.getElementById("tableButtons");
+        if (tableWrap) {
+          tableWrap.addEventListener("click", function (e) {
+            var btn = findClosest(e.target, ".t-btn");
+            if (!btn) return;
+            selectTable(btn.getAttribute("data-table"));
+          });
+        }
+
+        var tableInput = document.getElementById("tableInput");
+        if (tableInput) {
+          tableInput.addEventListener("input", function () {
+            selectedTable = normalizeTable(tableInput.value);
+            var warn = document.getElementById("tableWarn");
+            if (warn && selectedTable) warn.classList.remove("show");
+            highlightTableButtons();
+            updateOrderBar();
+          });
+        }
+
+        var guestInput = document.getElementById("guestName");
+        if (guestInput) guestInput.addEventListener("input", updateOrderBar);
+
+        var noteInput = document.getElementById("kitchenNote");
+        if (noteInput) noteInput.addEventListener("input", updateOrderBar);
+
+        var catTabs = document.getElementById("catTabs");
+        if (catTabs) {
+          catTabs.addEventListener("click", function (e) {
+            var tab = findClosest(e.target, ".cat-tab");
+            if (!tab) return;
+            filterCategory(tab.getAttribute("data-cat") || "All", tab);
+          });
+        }
+
+        var menuList = document.getElementById("menuList");
+        if (menuList) {
+          menuList.addEventListener("click", function (e) {
+            var btn = findClosest(e.target, ".qty-btn");
+            if (!btn) return;
+            var card = findClosest(btn, ".item-card");
+            if (!card) return;
+            var id = parseInt(card.getAttribute("data-id"), 10);
+            var action = btn.getAttribute("data-action");
+            if (action === "inc") changeQty(id, 1);
+            if (action === "dec") changeQty(id, -1);
+          });
+        }
+
+        var unlockBtn = document.getElementById("unlockBtn");
+        if (unlockBtn) {
+          unlockBtn.addEventListener("click", function () {
+            rewardUnlocked = true;
+            var box = document.getElementById("couponBox");
+            if (box) box.classList.add("show");
+            unlockBtn.textContent = "Offer Unlocked (TABLE10)";
+            updateOrderBar();
+          });
+        }
+
+        var copyBtn = document.getElementById("copySlipBtn");
+        if (copyBtn) {
+          copyBtn.addEventListener("click", function () {
+            var slipText = buildOrderSlip();
+            var done = function () {
+              copyBtn.textContent = "Copied!";
+              setTimeout(function () { copyBtn.textContent = "Copy KOT Slip"; }, 1600);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(slipText).then(done).catch(function () { copyFallback(slipText); done(); });
+            } else {
+              copyFallback(slipText);
+              done();
+            }
+          });
+        }
+
+        var shareBtn = document.getElementById("shareBtn");
+        if (shareBtn) {
+          shareBtn.addEventListener("click", function () {
+            var url = window.location.href;
+            if (navigator.share) {
+              navigator.share({ title: BRAND_NAME, text: BRAND_NAME + " — Quick Table Order", url: url }).catch(function () {});
+            } else {
+              copyFallback(url);
+              shareBtn.textContent = "Link Copied!";
+              setTimeout(function () { shareBtn.textContent = "Dosto Ko Share Karein"; }, 1600);
+            }
+          });
+        }
+
+        var waBtn = document.getElementById("whatsappOrderBtn");
+        if (waBtn) {
+          waBtn.addEventListener("click", function () {
+            var t = getTotals();
+            var warn = document.getElementById("tableWarn");
+            if (!selectedTable) {
+              if (warn) warn.classList.add("show");
+              var inp = document.getElementById("tableInput");
+              if (inp) inp.focus();
+              return;
+            }
+            if (t.totalQty === 0) {
+              alert("Kripya kam se kam 1 dish select karein.");
+              return;
+            }
+            var slipText = buildOrderSlip();
+            kotCounter += 1;
+            updateOrderBar();
+            var waUrl = "https://wa.me/" + WHATSAPP_NUMBER + "?text=" + encodeURIComponent(slipText);
+            window.open(waUrl, "_blank", "noopener,noreferrer");
+          });
+        }
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", function () {
+          bindEvents();
+          updateOrderBar();
+        });
+      } else {
+        bindEvents();
+        updateOrderBar();
+      }
+    })();
+  </script>
+</body>
+</html>
